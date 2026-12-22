@@ -158,6 +158,11 @@ target_ulong helper_mret(CPURISCVState *env, target_ulong cpu_pc_deb)
     env->mstatus = mstatus;
     riscv_cpu_set_mode(env, prev_priv);
 
+    if (env->esp.enabled) {
+        /* CLIC mret restores the interrupt level saved in mcause.mpil */
+        env->esp.mintstatus = extract32(env->mcause, 16, 8) << 24;
+    }
+
     if (riscv_has_ext(env, RVH)) {
         if (prev_virt) {
             riscv_cpu_swap_hypervisor_regs(env);

@@ -21,6 +21,9 @@ typedef enum uc_cpu_riscv32 {
     UC_CPU_RISCV32_BASE32,
     UC_CPU_RISCV32_SIFIVE_E31,
     UC_CPU_RISCV32_SIFIVE_U34,
+    // RV32IMAC M+U with Espressif's CLIC interrupt controller and custom
+    // CSRs (ESP32-C5). Interrupt lines come from uc_embedder_riscv_clic_line.
+    UC_CPU_RISCV32_ESP32C5,
 
     UC_CPU_RISCV32_ENDING
 } uc_cpu_riscv32;

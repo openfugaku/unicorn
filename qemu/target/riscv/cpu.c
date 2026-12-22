@@ -105,6 +105,17 @@ static void rv32imacu_nommu_cpu_init(CPUState *obj)
     set_feature(env, RISCV_FEATURE_PMP);
 }
 
+// esp32c5: RV32IMAC, M and U modes, PMP, Espressif CLIC
+static void rv32imacu_esp32c5_cpu_init(CPUState *obj)
+{
+    CPURISCVState *env = &RISCV_CPU(obj)->env;
+    set_misa(env, RV32 | RVI | RVM | RVA | RVC | RVU);
+    set_priv_version(env, PRIV_VERSION_1_11_0);
+    set_resetvec(env, 0x40000000);
+    set_feature(env, RISCV_FEATURE_PMP);
+    env->esp.enabled = true;
+}
+
 #elif defined(TARGET_RISCV64)
 // rv64
 static void riscv_base64_cpu_init(CPUState *obj)
@@ -158,6 +169,9 @@ static bool riscv_cpu_has_work(CPUState *cs)
      * Definition of the WFI instruction requires it to ignore the privilege
      * mode and delegation registers, but respect individual enables
      */
+    if (env->esp.enabled && env->esp.pending) {
+        return true;
+    }
     return (env->mip & env->mie) != 0;
 }
 
@@ -321,6 +335,7 @@ static const CPUModelInfo cpu_models[] = {
     {TYPE_RISCV_CPU_BASE32, riscv_base32_cpu_init},
     {TYPE_RISCV_CPU_SIFIVE_E31, rv32imacu_nommu_cpu_init},
     {TYPE_RISCV_CPU_SIFIVE_U34, rv32gcsu_priv1_10_0_cpu_init},
+    {TYPE_RISCV_CPU_ESP32C5, rv32imacu_esp32c5_cpu_init},
 #endif
 #ifdef TARGET_RISCV64
     {TYPE_RISCV_CPU_BASE64, riscv_base64_cpu_init},

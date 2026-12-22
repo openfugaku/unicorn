@@ -132,6 +132,10 @@ static int write_pmpcfg(CPURISCVState *env, int csrno, target_ulong val);
 static int read_pmpaddr(CPURISCVState *env, int csrno, target_ulong *val);
 static int write_pmpaddr(CPURISCVState *env, int csrno, target_ulong val);
 static int pmp(CPURISCVState *env, int csrno);
+static int esp(CPURISCVState *env, int csrno);
+static int read_esp(CPURISCVState *env, int csrno, target_ulong *val);
+static int write_esp(CPURISCVState *env, int csrno, target_ulong val);
+static int write_esp_mcycle(CPURISCVState *env, int csrno, target_ulong val);
 
 #if defined(TARGET_RISCV32)
 static int read_instreth(CPURISCVState *env, int csrno, target_ulong *val);
@@ -149,6 +153,68 @@ enum {
 
 /* Control and Status Register function table */
 static riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
+    /* Espressif CLIC and custom CSRs (ESP32-C5 model only) */
+    [0x307] =                   { esp,  read_esp,         write_esp         }, /* mtvt */
+    [0x347] =                   { esp,  read_esp,         write_esp         }, /* mintthresh */
+    [0xFB1] =                   { esp,  read_esp,         write_esp         }, /* mintstatus */
+    [0x7E0] =                   { esp,  read_esp,         write_esp         }, /* mpcer */
+    [0x7E1] =                   { esp,  read_esp,         write_esp         }, /* mpcmr / mexstatus */
+    [0x7E2] =                   { esp,  read_esp,         write_esp         }, /* mpccr */
+    [0x7F0] =                   { esp,  read_esp,         write_esp         }, /* ext_ill */
+    [0x7A0] =                   { esp,  read_esp,         write_esp         }, /* trigger module */
+    [0x7A1] =                   { esp,  read_esp,         write_esp         },
+    [0x7A2] =                   { esp,  read_esp,         write_esp         },
+    [0x7A3] =                   { esp,  read_esp,         write_esp         },
+    [0x7A4] =                   { esp,  read_esp,         write_esp         },
+    [0x7A5] =                   { esp,  read_esp,         write_esp         },
+    [0x7C0] =                   { esp,  read_esp,         write_esp         }, /* mhcr */
+    [0x7C1] =                   { esp,  read_esp,         write_esp         },
+    [0x7C2] =                   { esp,  read_esp,         write_esp         },
+    [0x7C3] =                   { esp,  read_esp,         write_esp         },
+    [0x7C4] =                   { esp,  read_esp,         write_esp         },
+    [0x7C5] =                   { esp,  read_esp,         write_esp         },
+    [0x7C6] =                   { esp,  read_esp,         write_esp         },
+    [0x7C7] =                   { esp,  read_esp,         write_esp         },
+    [0x7C8] =                   { esp,  read_esp,         write_esp         },
+    [0x7C9] =                   { esp,  read_esp,         write_esp         },
+    [0x7CA] =                   { esp,  read_esp,         write_esp         },
+    [0x7CB] =                   { esp,  read_esp,         write_esp         },
+    [0x7CC] =                   { esp,  read_esp,         write_esp         },
+    [0x7CD] =                   { esp,  read_esp,         write_esp         },
+    [0x7CE] =                   { esp,  read_esp,         write_esp         },
+    [0x7CF] =                   { esp,  read_esp,         write_esp         },
+    [0xBC0] =                   { esp,  read_esp,         write_esp         }, /* pmacfg */
+    [0xBC1] =                   { esp,  read_esp,         write_esp         },
+    [0xBC2] =                   { esp,  read_esp,         write_esp         },
+    [0xBC3] =                   { esp,  read_esp,         write_esp         },
+    [0xBC4] =                   { esp,  read_esp,         write_esp         },
+    [0xBC5] =                   { esp,  read_esp,         write_esp         },
+    [0xBC6] =                   { esp,  read_esp,         write_esp         },
+    [0xBC7] =                   { esp,  read_esp,         write_esp         },
+    [0xBC8] =                   { esp,  read_esp,         write_esp         },
+    [0xBC9] =                   { esp,  read_esp,         write_esp         },
+    [0xBCA] =                   { esp,  read_esp,         write_esp         },
+    [0xBCB] =                   { esp,  read_esp,         write_esp         },
+    [0xBCC] =                   { esp,  read_esp,         write_esp         },
+    [0xBCD] =                   { esp,  read_esp,         write_esp         },
+    [0xBCE] =                   { esp,  read_esp,         write_esp         },
+    [0xBCF] =                   { esp,  read_esp,         write_esp         },
+    [0xBD0] =                   { esp,  read_esp,         write_esp         }, /* pmaaddr */
+    [0xBD1] =                   { esp,  read_esp,         write_esp         },
+    [0xBD2] =                   { esp,  read_esp,         write_esp         },
+    [0xBD3] =                   { esp,  read_esp,         write_esp         },
+    [0xBD4] =                   { esp,  read_esp,         write_esp         },
+    [0xBD5] =                   { esp,  read_esp,         write_esp         },
+    [0xBD6] =                   { esp,  read_esp,         write_esp         },
+    [0xBD7] =                   { esp,  read_esp,         write_esp         },
+    [0xBD8] =                   { esp,  read_esp,         write_esp         },
+    [0xBD9] =                   { esp,  read_esp,         write_esp         },
+    [0xBDA] =                   { esp,  read_esp,         write_esp         },
+    [0xBDB] =                   { esp,  read_esp,         write_esp         },
+    [0xBDC] =                   { esp,  read_esp,         write_esp         },
+    [0xBDD] =                   { esp,  read_esp,         write_esp         },
+    [0xBDE] =                   { esp,  read_esp,         write_esp         },
+    [0xBDF] =                   { esp,  read_esp,         write_esp         },
     /* User Floating-Point CSRs */
     [CSR_FFLAGS] =              { fs,   read_fflags,      write_fflags      },
     [CSR_FRM] =                 { fs,   read_frm,         write_frm         },
@@ -170,10 +236,10 @@ static riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
 #endif
 
     /* Machine Timers and Counters */
-    [CSR_MCYCLE] =              { any,  read_instret                        },
+    [CSR_MCYCLE] =              { any,  read_instret,     write_esp_mcycle  },
     [CSR_MINSTRET] =            { any,  read_instret                        },
 #if defined(TARGET_RISCV32)
-    [CSR_MCYCLEH] =             { any,  read_instreth                       },
+    [CSR_MCYCLEH] =             { any,  read_instreth,    write_esp_mcycle  },
     [CSR_MINSTRETH] =           { any,  read_instreth                       },
 #endif
 
@@ -508,6 +574,93 @@ static int pmp(CPURISCVState *env, int csrno)
     return -!riscv_feature(env, RISCV_FEATURE_PMP);
 }
 
+static int esp(CPURISCVState *env, int csrno)
+{
+    return env->esp.enabled ? 0 : -1;
+}
+
+/*
+ * The ESP32-C5 model counts one cycle per retired instruction, from the
+ * embedder's exact instruction counter, so delay loops are deterministic.
+ */
+static uint64_t esp_cycles(CPURISCVState *env)
+{
+    return env_cpu(env)->embedder_retired_instructions + env->esp.cycle_offset;
+}
+
+static int write_esp_mcycle(CPURISCVState *env, int csrno, target_ulong val)
+{
+    uint64_t now;
+    if (!env->esp.enabled) {
+        return 0; /* other models drop counter writes */
+    }
+    now = esp_cycles(env);
+    if (csrno == CSR_MCYCLEH) {
+        now = deposit64(now, 32, 32, val);
+    } else {
+        now = deposit64(now, 0, 32, val);
+    }
+    env->esp.cycle_offset = now - env_cpu(env)->embedder_retired_instructions;
+    return 0;
+}
+
+static int read_esp(CPURISCVState *env, int csrno, target_ulong *val)
+{
+    switch (csrno) {
+    case 0x307: *val = env->esp.mtvt; break;
+    case 0x347: *val = env->esp.mintthresh; break;
+    case 0xFB1: *val = env->esp.mintstatus; break;
+    case 0x7E0: *val = env->esp.pcer; break;
+    case 0x7E1: *val = env->esp.mexstatus; break;
+    case 0x7E2: *val = (target_ulong)esp_cycles(env); break;
+    case 0x7F0: *val = env->esp.ext_ill; break;
+    default:
+        if (csrno >= 0x7A0 && csrno <= 0x7A5) {
+            *val = env->esp.tdata[csrno - 0x7A0];
+        } else if (csrno >= 0x7C0 && csrno <= 0x7CF) {
+            *val = env->esp.mhcr[csrno - 0x7C0];
+        } else if (csrno >= 0xBC0 && csrno <= 0xBCF) {
+            *val = env->esp.pmacfg[csrno - 0xBC0];
+        } else if (csrno >= 0xBD0 && csrno <= 0xBDF) {
+            *val = env->esp.pmaaddr[csrno - 0xBD0];
+        } else {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int write_esp(CPURISCVState *env, int csrno, target_ulong val)
+{
+    switch (csrno) {
+    case 0x307: env->esp.mtvt = val; break;
+    case 0x347:
+        env->esp.mintthresh = val & 0xff;
+        riscv_esp_clic_refresh(env);
+        break;
+    case 0x7E0: env->esp.pcer = val; break;
+    case 0x7E1: env->esp.mexstatus = val; break;
+    case 0x7E2:
+        env->esp.cycle_offset = (uint64_t)(uint32_t)val -
+                                env_cpu(env)->embedder_retired_instructions;
+        break;
+    case 0x7F0: env->esp.ext_ill = val; break;
+    default:
+        if (csrno >= 0x7A0 && csrno <= 0x7A5) {
+            env->esp.tdata[csrno - 0x7A0] = val;
+        } else if (csrno >= 0x7C0 && csrno <= 0x7CF) {
+            env->esp.mhcr[csrno - 0x7C0] = val;
+        } else if (csrno >= 0xBC0 && csrno <= 0xBCF) {
+            env->esp.pmacfg[csrno - 0xBC0] = val;
+        } else if (csrno >= 0xBD0 && csrno <= 0xBDF) {
+            env->esp.pmaaddr[csrno - 0xBD0] = val;
+        } else {
+            return -1;
+        }
+    }
+    return 0;
+}
+
 /* User Floating-Point CSRs */
 static int read_fflags(CPURISCVState *env, int csrno, target_ulong *val)
 {
@@ -571,6 +724,10 @@ static int write_fcsr(CPURISCVState *env, int csrno, target_ulong val)
 /* User Timers and Counters */
 static int read_instret(CPURISCVState *env, int csrno, target_ulong *val)
 {
+    if (env->esp.enabled) {
+        *val = (target_ulong)esp_cycles(env);
+        return 0;
+    }
     *val = cpu_get_host_ticks();
 
     return 0;
@@ -579,6 +736,10 @@ static int read_instret(CPURISCVState *env, int csrno, target_ulong *val)
 #if defined(TARGET_RISCV32)
 static int read_instreth(CPURISCVState *env, int csrno, target_ulong *val)
 {
+    if (env->esp.enabled) {
+        *val = esp_cycles(env) >> 32;
+        return 0;
+    }
     *val = cpu_get_host_ticks() >> 32;
 
     return 0;
@@ -870,8 +1031,11 @@ static int read_mtvec(CPURISCVState *env, int csrno, target_ulong *val)
 
 static int write_mtvec(CPURISCVState *env, int csrno, target_ulong val)
 {
-    /* bits [1:0] encode mode; 0 = direct, 1 = vectored, 2 >= reserved */
-    if ((val & 3) < 2) {
+    /*
+     * bits [1:0] encode mode; 0 = direct, 1 = vectored, 2 >= reserved.
+     * A CLIC core also accepts mode 3.
+     */
+    if ((val & 3) < 2 || (env->esp.enabled && (val & 3) == 3)) {
         env->mtvec = val;
     } else {
         qemu_log_mask(LOG_UNIMP, "CSR_MTVEC: reserved mode not supported\n");

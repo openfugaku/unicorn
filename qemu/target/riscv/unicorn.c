@@ -277,6 +277,27 @@ static bool riscv_stop_interrupt(struct uc_struct *uc, int intno)
     }
 }
 
+static uc_err riscv_clic_line(struct uc_struct *uc, uint32_t line,
+                              bool pending, uint8_t attr, uint8_t ctl)
+{
+    CPURISCVState *env = &(RISCV_CPU(uc->cpu)->env);
+    uint64_t bit;
+
+    if (!env->esp.enabled || line == 0 || line >= RISCV_ESP_CLIC_LINES) {
+        return UC_ERR_ARG;
+    }
+    bit = 1ULL << line;
+    env->esp.attr[line] = attr;
+    env->esp.ctl[line] = ctl;
+    if (pending) {
+        env->esp.pending |= bit;
+    } else {
+        env->esp.pending &= ~bit;
+    }
+    riscv_esp_clic_refresh(env);
+    return UC_ERR_OK;
+}
+
 static bool riscv_insn_hook_validate(uint32_t insn_enum)
 {
     return false;
@@ -304,6 +325,7 @@ void uc_init(struct uc_struct *uc)
     uc->release = riscv_release;
     uc->set_pc = riscv_set_pc;
     uc->get_pc = riscv_get_pc;
+    uc->riscv_clic_line = riscv_clic_line;
     uc->stop_interrupt = riscv_stop_interrupt;
     uc->insn_hook_validate = riscv_insn_hook_validate;
     uc->cpus_init = riscv_cpus_init;

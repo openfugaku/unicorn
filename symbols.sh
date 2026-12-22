@@ -4339,6 +4339,7 @@ riscv_cpu_do_transaction_failed \
 riscv_cpu_do_unaligned_access \
 riscv_cpu_tlb_fill \
 riscv_cpu_do_interrupt \
+riscv_esp_clic_refresh \
 riscv_get_csr_ops \
 riscv_set_csr_ops \
 riscv_csrrw \

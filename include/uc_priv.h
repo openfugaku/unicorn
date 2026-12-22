@@ -409,6 +409,9 @@ struct uc_struct {
     uc_args_void_t release;  // release resource when uc_close()
     uc_args_uc_u64_t set_pc; // set PC for tracecode
     uc_get_pc_t get_pc;
+    // embedder: set one Espressif CLIC interrupt line (RISC-V ESP32-C5 model)
+    uc_err (*riscv_clic_line)(struct uc_struct *uc, uint32_t line,
+                              bool pending, uint8_t attr, uint8_t ctl);
     uc_args_int_t
         stop_interrupt; // check if the interrupt should stop emulation
     uc_memory_map_io_t memory_map_io;

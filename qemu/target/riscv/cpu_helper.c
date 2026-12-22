@@ -76,8 +76,86 @@ static int riscv_cpu_local_irq_pending(CPURISCVState *env)
     }
 }
 
+/*
+ * Espressif CLIC: keep CPU_INTERRUPT_HARD raised while any line is pending,
+ * so the main loop re-evaluates the selection after every exit (CSR writes
+ * and mret end their translation block).
+ */
+void riscv_esp_clic_refresh(CPURISCVState *env)
+{
+    CPUState *cs = env_cpu(env);
+    if (env->esp.pending) {
+        cpu_interrupt(cs, CPU_INTERRUPT_HARD);
+    } else {
+        cpu_reset_interrupt(cs, CPU_INTERRUPT_HARD);
+    }
+}
+
+static uint8_t riscv_esp_clic_mil(CPURISCVState *env)
+{
+    return env->esp.mintstatus >> 24;
+}
+
+/*
+ * The line to take: the highest level above both mintstatus.mil and
+ * mintthresh, and among equal levels the highest line number. Levels use
+ * NLBITS = 3, clicintctl[7:5], padded with ones below.
+ */
+static int riscv_esp_clic_select(CPURISCVState *env)
+{
+    uint8_t threshold = MAX(riscv_esp_clic_mil(env), env->esp.mintthresh);
+    uint8_t best = 0;
+    int cause = -1;
+    int i;
+
+    for (i = 1; i < RISCV_ESP_CLIC_LINES; i++) {
+        uint8_t level = env->esp.ctl[i] | 0x1f;
+        if (((env->esp.pending >> i) & 1) && level > threshold && level >= best) {
+            cause = i;
+            best = level;
+        }
+    }
+    return cause;
+}
+
+static bool riscv_esp_clic_exec_interrupt(CPUState *cs)
+{
+    RISCVCPU *cpu = RISCV_CPU(cs);
+    CPURISCVState *env = &cpu->env;
+    int cause;
+    uint32_t handler = 0;
+
+    if (env->priv == PRV_M && !get_field(env->mstatus, MSTATUS_MIE)) {
+        return false;
+    }
+    cause = riscv_esp_clic_select(env);
+    if (cause < 0) {
+        return false;
+    }
+    if (env->esp.attr[cause] & 1) {
+        /* selective hardware vectoring: the handler address is at mtvt */
+        if (cpu_memory_rw_debug(cs, env->esp.mtvt + 4 * cause,
+                                (uint8_t *)&handler, 4, false) < 0) {
+            return false;
+        }
+        handler = le32_to_cpu(handler);
+    }
+    /* do_interrupt saves mintstatus.mil in mcause.mpil and enters mtvec */
+    cs->exception_index = RISCV_EXCP_INT_FLAG | cause;
+    riscv_cpu_do_interrupt(cs);
+    env->esp.mintstatus = (uint32_t)(env->esp.ctl[cause] | 0x1f) << 24;
+    if (env->esp.attr[cause] & 1) {
+        env->pc = handler & ~(target_ulong)1;
+    }
+    return true;
+}
+
 bool riscv_cpu_exec_interrupt(CPUState *cs, int interrupt_request)
 {
+    if (RISCV_CPU(cs)->env.esp.enabled) {
+        return (interrupt_request & CPU_INTERRUPT_HARD) &&
+               riscv_esp_clic_exec_interrupt(cs);
+    }
     if (interrupt_request & CPU_INTERRUPT_HARD) {
         RISCVCPU *cpu = RISCV_CPU(cs);
         CPURISCVState *env = &cpu->env;
@@ -971,8 +1049,18 @@ void riscv_cpu_do_interrupt(CPUState *cs)
         env->mepc = env->pc;
         env->mbadaddr = tval;
         env->mtval2 = mtval2;
-        env->pc = (env->mtvec >> 2 << 2) +
-            ((async && (env->mtvec & 3) == 1) ? cause * 4 : 0);
+        if (env->esp.enabled) {
+            /*
+             * CLIC: exceptions and non-vectored interrupts enter at
+             * mtvec[31:6]. mcause.mpil records the level mret restores.
+             */
+            env->pc = env->mtvec >> 6 << 6;
+            env->mcause = deposit32(env->mcause, 16, 8,
+                                    env->esp.mintstatus >> 24);
+        } else {
+            env->pc = (env->mtvec >> 2 << 2) +
+                ((async && (env->mtvec & 3) == 1) ? cause * 4 : 0);
+        }
         riscv_cpu_set_mode(env, PRV_M);
     }
 

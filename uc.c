@@ -3900,6 +3900,20 @@ uc_err uc_embedder_add_restart_boundary(uc_engine *uc, uc_hook *hook,
                        begin, end);
 }
 
+// embedder: set one Espressif CLIC interrupt line on the RISC-V ESP32-C5
+// model: pending level, clicintattr and clicintctl. Callable between runs
+// and from memory callbacks; a newly takeable line ends the current block.
+UNICORN_EXPORT
+uc_err uc_embedder_riscv_clic_line(uc_engine *uc, uint32_t line, bool pending,
+                                   uint8_t attr, uint8_t ctl)
+{
+    UC_INIT(uc);
+    uc_err err = uc->riscv_clic_line ? uc->riscv_clic_line(uc, line, pending, attr, ctl)
+                                     : UC_ERR_ARCH;
+    restore_jit_state(uc);
+    return err;
+}
+
 UNICORN_EXPORT
 uc_err uc_embedder_reset_instruction_counter(uc_engine *uc)
 {

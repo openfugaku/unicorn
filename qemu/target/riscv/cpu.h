@@ -36,6 +36,7 @@ typedef struct TCGContext TCGContext;
 #define TYPE_RISCV_CPU_BASE32           RISCV_CPU_TYPE_NAME("rv32")
 #define TYPE_RISCV_CPU_BASE64           RISCV_CPU_TYPE_NAME("rv64")
 #define TYPE_RISCV_CPU_SIFIVE_E31       RISCV_CPU_TYPE_NAME("sifive-e31")
+#define TYPE_RISCV_CPU_ESP32C5          RISCV_CPU_TYPE_NAME("esp32c5")
 #define TYPE_RISCV_CPU_SIFIVE_E51       RISCV_CPU_TYPE_NAME("sifive-e51")
 #define TYPE_RISCV_CPU_SIFIVE_U34       RISCV_CPU_TYPE_NAME("sifive-u34")
 #define TYPE_RISCV_CPU_SIFIVE_U54       RISCV_CPU_TYPE_NAME("sifive-u54")
@@ -86,6 +87,8 @@ enum {
 typedef struct CPURISCVState CPURISCVState;
 
 #include "pmp.h"
+
+#define RISCV_ESP_CLIC_LINES 48
 
 struct CPURISCVState {
     target_ulong gpr[32];
@@ -189,6 +192,30 @@ struct CPURISCVState {
 
     /* physical memory protection */
     pmp_table_t pmp_state;
+
+    /*
+     * Espressif CLIC core (ESP32-C5). Interrupt line state is pushed by the
+     * embedder; the CPU selects, enters and leaves interrupt levels the way
+     * ESP-IDF's components/riscv/vectors.S expects. Semantics follow
+     * Espressif's QEMU target/riscv/esp_cpu.c (GPL-2.0-or-later).
+     */
+    struct {
+        bool enabled;
+        target_ulong mtvt;
+        target_ulong mintthresh;
+        target_ulong mintstatus;
+        uint64_t pending;
+        uint8_t attr[RISCV_ESP_CLIC_LINES];
+        uint8_t ctl[RISCV_ESP_CLIC_LINES];
+        uint32_t pmacfg[16];
+        uint32_t pmaaddr[16];
+        uint32_t mhcr[16];
+        uint32_t tdata[6];
+        uint32_t pcer;
+        uint32_t mexstatus;
+        uint32_t ext_ill;
+        uint64_t cycle_offset;
+    } esp;
 
     /* machine specific rdtime callback */
     uint64_t (*rdtime_fn)(void);
@@ -310,6 +337,7 @@ int riscv_cpu_claim_interrupts(RISCVCPU *cpu, uint32_t interrupts);
 uint32_t riscv_cpu_update_mip(RISCVCPU *cpu, uint32_t mask, uint32_t value);
 #define BOOL_TO_MASK(x) (-!!(x)) /* helper for riscv_cpu_update_mip value */
 void riscv_cpu_set_rdtime_fn(CPURISCVState *env, uint64_t (*fn)(void));
+void riscv_esp_clic_refresh(CPURISCVState *env);
 
 void riscv_cpu_set_mode(CPURISCVState *env, target_ulong newpriv);
 
