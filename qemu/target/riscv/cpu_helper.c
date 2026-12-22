@@ -21,6 +21,7 @@
 #include "qemu/log.h"
 #include "cpu.h"
 #include "exec/exec-all.h"
+#include "exec/cpu_ldst.h"
 #include "tcg/tcg-op.h"
 
 int riscv_cpu_mmu_index(CPURISCVState *env, bool ifetch)
@@ -134,11 +135,7 @@ static bool riscv_esp_clic_exec_interrupt(CPUState *cs)
     }
     if (env->esp.attr[cause] & 1) {
         /* selective hardware vectoring: the handler address is at mtvt */
-        if (cpu_memory_rw_debug(cs, env->esp.mtvt + 4 * cause,
-                                (uint8_t *)&handler, 4, false) < 0) {
-            return false;
-        }
-        handler = le32_to_cpu(handler);
+        handler = cpu_ldl_data(env, env->esp.mtvt + 4 * cause);
     }
     /* do_interrupt saves mintstatus.mil in mcause.mpil and enters mtvec */
     cs->exception_index = RISCV_EXCP_INT_FLAG | cause;
