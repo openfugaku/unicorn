@@ -635,6 +635,9 @@ struct uc_struct {
     bool embedder_entry_exits;
     bool embedder_a64_coarse_guard;
     bool embedder_instruction_counter;
+    // embedder: blocks test embedder_retired_limit at entry. Needs the
+    // instruction counter and block exits.
+    bool embedder_retired_limited;
     bool embedder_guard_diagnostics;
     // Why a translated block was made slow: classifier refusal or another
     // observer/translation constraint. Zero means no slow-path reason.

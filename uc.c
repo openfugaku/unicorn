@@ -3925,6 +3925,34 @@ uc_err uc_embedder_reset_instruction_counter(uc_engine *uc)
 }
 
 UNICORN_EXPORT
+uc_err uc_embedder_set_retired_limited(uc_engine *uc, bool enabled)
+{
+    UC_INIT(uc);
+    if (uc->embedder_retired_limited != enabled) {
+        uc->embedder_retired_limited = enabled;
+        uc->cpu->embedder_retired_limit = UINT64_MAX;
+        uc->cpu->cflags_next_tb = -1;
+        uc->tb_flush(uc);
+    }
+    restore_jit_state(uc);
+    return UC_ERR_OK;
+}
+
+// Valid between runs and inside callbacks: the guest leaves at the next block.
+UNICORN_EXPORT
+void uc_embedder_set_retired_limit(uc_engine *uc, uint64_t limit)
+{
+    uc->cpu->embedder_retired_limit = limit;
+}
+
+// Whether the last run ended in a wait-for-interrupt instruction.
+UNICORN_EXPORT
+bool uc_embedder_halted(uc_engine *uc)
+{
+    return uc->cpu->halted != 0;
+}
+
+UNICORN_EXPORT
 uint64_t uc_embedder_instruction_counter(uc_engine *uc)
 {
     return uc->cpu->embedder_retired_instructions;

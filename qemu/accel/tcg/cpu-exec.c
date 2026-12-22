@@ -523,6 +523,13 @@ static inline void cpu_loop_exec_tb(CPUState *cpu, TranslationBlock *tb,
     }
 
     *last_tb = NULL;
+    if (cpu->uc->embedder_retired_limited &&
+        cpu->embedder_retired_instructions >= cpu->embedder_retired_limit) {
+        /* embedder: the retired budget is spent; end this run like a stop */
+        cpu->uc->stop_request = true;
+        cpu->exit_request = 1;
+        return;
+    }
     insns_left = cpu_neg(cpu)->icount_decr.u32;
     if (insns_left < 0) {
         /* Something asked us to stop executing chained TBs; just

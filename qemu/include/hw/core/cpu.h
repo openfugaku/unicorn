@@ -269,6 +269,9 @@ struct CPUState {
     bool embedder_parallel_cpus;
     /* Instructions credited at translated block entry, corrected on restore. */
     uint64_t embedder_retired_instructions;
+    // embedder: leave the run loop at the first block that starts at or past
+    // this retired count (uc->embedder_retired_limited)
+    uint64_t embedder_retired_limit;
     bool embedder_retired_block_active;
     uint32_t cflags_next_tb;
     /* updates protected by BQL */

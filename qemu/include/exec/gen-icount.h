@@ -51,6 +51,22 @@ static inline void gen_tb_start(TCGContext *tcg_ctx, TranslationBlock *tb)
         tcg_gen_brcondi_i32(tcg_ctx, TCG_COND_LT, count, 0,
                             tcg_ctx->embedder_exitreq_label);
         tcg_temp_free_i32(tcg_ctx, count);
+        if (tcg_ctx->uc->embedder_retired_limited &&
+            tcg_ctx->uc->embedder_instruction_counter) {
+            // embedder: same exit once the retired budget is spent
+            TCGv_i64 spent = tcg_temp_new_i64(tcg_ctx);
+            TCGv_i64 limit = tcg_temp_new_i64(tcg_ctx);
+            tcg_gen_ld_i64(tcg_ctx, spent, tcg_ctx->cpu_env,
+                           offsetof(ArchCPU, parent_obj.embedder_retired_instructions) -
+                           offsetof(ArchCPU, env));
+            tcg_gen_ld_i64(tcg_ctx, limit, tcg_ctx->cpu_env,
+                           offsetof(ArchCPU, parent_obj.embedder_retired_limit) -
+                           offsetof(ArchCPU, env));
+            tcg_gen_brcond_i64(tcg_ctx, TCG_COND_GEU, spent, limit,
+                               tcg_ctx->embedder_exitreq_label);
+            tcg_temp_free_i64(tcg_ctx, limit);
+            tcg_temp_free_i64(tcg_ctx, spent);
+        }
     } else {
         TCGLabel *skip = NULL;
         if (tcg_ctx->uc->embedder_entry_exits && tcg_ctx->delay_slot_flag == NULL) {
